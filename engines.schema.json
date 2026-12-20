@@ -318,6 +318,15 @@
           "title": "Id",
           "type": "string"
         },
+        "target": {
+          "default": "native",
+          "enum": [
+            "native",
+            "wsl2"
+          ],
+          "title": "Target",
+          "type": "string"
+        },
         "match": {
           "$ref": "#/$defs/VariantMatch"
         },

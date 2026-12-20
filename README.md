@@ -40,14 +40,14 @@ An optional `badge` such as `ALPHA`, `BETA`, or `Preview` is display text up to 
 
 | Engine | Managed installation | Model formats |
 | --- | --- | --- |
-| vLLM | CUDA 13 Python wheels on Linux x86-64 with NVIDIA driver R580 or newer | Compatible Safetensors checkpoints |
-| SGLang | CUDA 13 Python wheels on Linux x86-64 with glibc 2.34 or newer and NVIDIA driver R580 or newer | Compatible Safetensors checkpoints |
+| vLLM | CUDA 13 Python wheels on Linux x86-64 or Windows x86-64 via Studio’s WSL2 distro, with NVIDIA driver R580 or newer | Compatible Safetensors checkpoints |
+| SGLang | CUDA 13 Python wheels on Linux x86-64 with glibc 2.34 or newer, or Windows x86-64 via Studio’s WSL2 distro, with NVIDIA driver R580 or newer | Compatible Safetensors checkpoints |
 | Strata | Verified terminal archives on Linux or Windows x86-64 with NVIDIA or AMD graphics | Strata-compatible GGUF checkpoints |
 | ExLlamaV3 | Verified TabbyAPI source and isolated CUDA 12.8 wheels on Linux or Windows x86-64 with NVIDIA driver R570 or newer | Compatible EXL3 and Safetensors checkpoints |
 
 Studio checks the registry’s version and recipe fields before exposing entries. Each engine has a unique ID and a pinned upstream version.
 
-The vLLM and SGLang recipes run on Linux. SGLang needs the CUDA 13 toolkit and development headers for kernels that compile at runtime. [vLLM GPU installation](https://docs.vllm.ai/en/latest/getting_started/installation/gpu/) · [SGLang installation](https://github.com/sgl-project/sglang/blob/main/docs/docs/get-started/install.mdx)
+The Windows variants set up CUDA tooling in each engine’s guest environment. On native Linux, SGLang needs the CUDA 13 toolkit and development headers for kernels that compile at runtime. [vLLM GPU installation](https://docs.vllm.ai/en/latest/getting_started/installation/gpu/) · [SGLang installation](https://docs.sglang.io/docs/get-started/install)
 
 Strata prepares compatible model files through its pinned terminal and serves them in the foreground. ExLlamaV3 uses TabbyAPI’s CUDA 12.8 dependencies. [Strata v0.2.35](https://github.com/Niko1221/Strata/releases/tag/v0.2.35) · [TabbyAPI source at `5c1dcef`](https://github.com/theroyallab/tabbyAPI/tree/5c1dcef04a1049481a7f1aad4b27a51f396f51f1)
 
@@ -57,6 +57,7 @@ FreeToken and Seppia are available through the [community registry](https://gith
 
 Add an entry with an `id`, display `name`, `version`, accepted model `formats`, and one or more `variants`. Studio tries variants in file order and records the one it installs so later launches use the same variant. Optional `match` fields select an operating system, CPU architecture, Studio GPU platform, NVIDIA driver major version, and NVIDIA compute capabilities.
 
+- **Execution target** — `target: wsl2` runs install and launch commands in Studio’s Linux guest on Windows x86-64. The `match` fields describe the Windows host. Path placeholders resolve inside the guest, and `${exe_suffix}` is empty. The default `target: native` runs on the Studio host.
 - **Install** — Each variant can run an ordered list of `command` and `archive` steps. A command specifies `argv` and optional `env`. An archive specifies an HTTPS `url`, `sha256`, and one of `zip`, `tar`, `tar.gz`, `tar.bz2`, or `tar.xz`. Studio verifies the archive before unpacking it. Use a command step to check the installed executable when needed.
 - **Launch** — Set a shared `launch` command or override it in a variant. Its process must keep running, bind to the assigned loopback port, and expose an OpenAI-compatible chat endpoint. Set `auth_env` to the environment variable where Studio should pass its generated API key.
 - **Readiness** — Studio defaults to polling `/v1/models` for `data[0].id`. Set `path` and `ready_field` to use another endpoint and JSON field. An empty field uses HTTP 200 alone. Set `equals` to require a specific field value and `context_field` to read the server's chosen context size.

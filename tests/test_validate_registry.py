@@ -63,6 +63,24 @@ class RegistryValidationTests(unittest.TestCase):
                         ):
                             ast.parse(node.value.value)
 
+    def test_vllm_and_sglang_have_windows_wsl2_recipes(self):
+        manifest = yaml.safe_load((ROOT / "engines.yaml").read_text(encoding="utf-8"))
+        engines = {entry["id"]: entry for entry in manifest["engines"]}
+        for key in ("vllm-server", "sglang-server"):
+            with self.subTest(engine=key):
+                variants = engines[key]["variants"]
+                self.assertTrue(any(v["match"]["system"] == "Linux" for v in variants))
+                self.assertTrue(any(
+                    v.get("target") == "wsl2"
+                    and v["match"] == {
+                        "system": "Windows",
+                        "architecture": "x86_64",
+                        "gpu_platform": "cuda",
+                        "min_nvidia_driver": 580,
+                    }
+                    for v in variants
+                ))
+
     def test_builtin_references_and_recipe_badges(self):
         entry = {**engine(), "badge": " Preview "}
         self.write(entry, builtins=[{"id": "vllm", "badge": "BETA"}, {"id": "future-engine"}])
@@ -144,6 +162,25 @@ class RegistryValidationTests(unittest.TestCase):
         entry["readiness"] = {"ready_field": [], "equals": "ready"}
         self.write(entry)
         with self.assertRaisesRegex(ValueError, "comparison needs a ready_field"):
+            validate_registry(self.path)
+
+    def test_validates_wsl2_targets(self):
+        entry = engine()
+        variant = entry["variants"][0]
+        variant.update(target="wsl2", match={"system": "Windows", "architecture": "x86_64"})
+        self.write(entry)
+        self.assertEqual(validate_registry(self.path), 1)
+
+        for match in ({"system": "Linux"}, {"architecture": "arm64"}):
+            with self.subTest(match=match):
+                variant["match"] = match
+                self.write(entry)
+                with self.assertRaisesRegex(ValueError, "Windows x86_64"):
+                    validate_registry(self.path)
+
+        variant["target"] = "wsl1"
+        self.write(entry)
+        with self.assertRaisesRegex(ValueError, r"variants\[0\]\.target"):
             validate_registry(self.path)
 
     def test_checks_archive_url_and_install_templates_without_running_them(self):

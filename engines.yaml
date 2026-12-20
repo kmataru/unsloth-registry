@@ -11,9 +11,16 @@ engines:
         - -I
         - -c
         - |
+          import os
+          from pathlib import Path
           import runpy
           import sys
 
+          cuda = Path(sys.prefix).parent / "cuda"
+          if (cuda / "bin/nvcc").is_file():
+              os.environ["CUDA_HOME"] = str(cuda)
+              os.environ["CPATH"] = str(cuda / "include")
+              os.environ["PATH"] = str(cuda / "bin") + os.pathsep + os.environ.get("PATH", os.defpath)
           devices, model, *args = sys.argv[1:]
           sys.argv = ["vllm", "serve", model, *args, "--tensor-parallel-size", str(len(devices.split(",")))]
           runpy.run_module("vllm.entrypoints.cli.main", run_name="__main__")
@@ -53,6 +60,45 @@ engines:
               - "vllm==${version}"
           - kind: command
             argv: ["${install_dir}/venv/bin/vllm", --version]
+      - id: windows-nvidia-wsl2
+        target: wsl2
+        match:
+          system: Windows
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 580
+        install:
+          - kind: command
+            argv: ["${uv}", venv, --python, "3.13", --managed-python, "${install_dir}/venv"]
+          - kind: command
+            argv:
+              - "${uv}"
+              - pip
+              - install
+              - --python
+              - "${install_dir}/venv/bin/python"
+              - --link-mode
+              - "${link_mode}"
+              - "--only-binary=:all:"
+              - --torch-backend=cu130
+              - "vllm==${version}"
+              - nvidia-cuda-nvcc==13.0.88
+          - kind: command
+            argv:
+              - sh
+              - -ec
+              - |
+                toolkit="$$1/venv/lib/python3.13/site-packages/nvidia/cu13"
+                home="$$1/cuda"
+                "$$toolkit/bin/nvcc" --version
+                mkdir -p "$$home/lib64/stubs"
+                for dir in bin include nvvm; do ln -s "$$toolkit/$$dir" "$$home/$$dir"; done
+                ln -s "$$toolkit/lib/libcudart.so.13" "$$home/lib64/libcudart.so"
+                ln -s /usr/lib/wsl/lib/libcuda.so.1 "$$home/lib64/stubs/libcuda.so"
+              - setup-cuda
+              - "${install_dir}"
+          - kind: command
+            argv: ["${install_dir}/venv/bin/vllm", --version]
   - id: sglang-server
     name: SGLang
     badge: BETA
@@ -66,9 +112,15 @@ engines:
         - -c
         - |
           import os
+          from pathlib import Path
           import runpy
           import sys
 
+          cuda = Path(sys.prefix).parent / "cuda"
+          if (cuda / "bin/nvcc").is_file():
+              os.environ["CUDA_HOME"] = str(cuda)
+              os.environ["CPATH"] = str(cuda / "include")
+              os.environ["PATH"] = str(cuda / "bin") + os.pathsep + os.environ.get("PATH", os.defpath)
           devices, *args = sys.argv[1:]
           sys.argv = [
               "sglang", *args, "--tp-size", str(len(devices.split(","))),
@@ -114,6 +166,45 @@ engines:
               - "sglang==${version}"
           - kind: command
             argv: ["${install_dir}/venv/bin/python", -I, -c, "import sglang; print(sglang.__version__)"]
+      - id: windows-nvidia-wsl2
+        target: wsl2
+        match:
+          system: Windows
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 580
+        install:
+          - kind: command
+            argv: ["${uv}", venv, --python, "3.12", --managed-python, "${install_dir}/venv"]
+          - kind: command
+            argv:
+              - "${uv}"
+              - pip
+              - install
+              - --python
+              - "${install_dir}/venv/bin/python"
+              - --link-mode
+              - "${link_mode}"
+              - "--only-binary=:all:"
+              - --torch-backend=cu130
+              - "sglang==${version}"
+              - nvidia-cuda-nvcc==13.0.88
+          - kind: command
+            argv:
+              - sh
+              - -ec
+              - |
+                toolkit="$$1/venv/lib/python3.12/site-packages/nvidia/cu13"
+                home="$$1/cuda"
+                "$$toolkit/bin/nvcc" --version
+                mkdir -p "$$home/lib64/stubs"
+                for dir in bin include nvvm; do ln -s "$$toolkit/$$dir" "$$home/$$dir"; done
+                ln -s "$$toolkit/lib/libcudart.so.13" "$$home/lib64/libcudart.so"
+                ln -s /usr/lib/wsl/lib/libcuda.so.1 "$$home/lib64/stubs/libcuda.so"
+              - setup-cuda
+              - "${install_dir}"
+          - kind: command
+            argv: ["${install_dir}/venv/bin/python", -I, -m, sglang.launch_server, --help]
   - id: strata-server
     name: Strata
     badge: ALPHA

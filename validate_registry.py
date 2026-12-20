@@ -117,6 +117,11 @@ def _validate_engine(engine, location):
             raise ValueError(
                 f"{at}.match: NVIDIA requirements need gpu_platform set to cuda."
             )
+        if variant.get("target") == "wsl2" and (
+            match.get("system") not in (None, "Windows")
+            or match.get("architecture") not in (None, "x86_64")
+        ):
+            raise ValueError(f"{at}.match: WSL2 requires a Windows x86_64 host.")
         if automatic and platform:
             raise ValueError(
                 f"{at}.match.gpu_platform: automatic device selection cannot use it."
