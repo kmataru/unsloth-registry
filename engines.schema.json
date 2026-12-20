@@ -40,6 +40,36 @@
       "title": "ArchiveStep",
       "type": "object"
     },
+    "BuiltinEngineReference": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9-]{0,62}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "badge": {
+          "anyOf": [
+            {
+              "maxLength": 24,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Badge"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "BuiltinEngineReference",
+      "type": "object"
+    },
     "CommandStep": {
       "additionalProperties": false,
       "properties": {
@@ -89,6 +119,21 @@
           "minLength": 1,
           "title": "Name",
           "type": "string"
+        },
+        "badge": {
+          "anyOf": [
+            {
+              "maxLength": 24,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Badge"
         },
         "version": {
           "maxLength": 100,
@@ -401,6 +446,13 @@
       },
       "title": "Engines",
       "type": "array"
+    },
+    "builtins": {
+      "items": {
+        "$ref": "#/$defs/BuiltinEngineReference"
+      },
+      "title": "Builtins",
+      "type": "array"
     }
   },
   "required": [
@@ -410,5 +462,5 @@
   "title": "Unsloth Studio inference registry (schema 2)",
   "type": "object",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "Exported from Unsloth Studio's engine_registry._Registry at 5dae7b1a5b. Runtime cross-field checks are in validate_registry.py."
+  "$comment": "Exported from Unsloth Studio's engine_registry._Registry. Runtime cross-field checks are in validate_registry.py."
 }

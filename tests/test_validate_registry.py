@@ -27,16 +27,37 @@ class RegistryValidationTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.path = Path(temp.name) / "registry.yaml"
 
-    def write(self, *engines, version=2):
+    def write(self, *engines, version=2, builtins=None):
+        manifest = {"schema_version": version, "engines": list(engines)}
+        if builtins is not None:
+            manifest["builtins"] = builtins
         self.path.write_text(
-            yaml.safe_dump({"schema_version": version, "engines": list(engines)}),
+            yaml.safe_dump(manifest),
             encoding="utf-8",
         )
 
     def test_checked_in_registry_and_new_engine_are_valid(self):
-        self.assertEqual(validate_registry(ROOT / "engines.yaml"), 2)
+        self.assertEqual(validate_registry(ROOT / "engines.yaml"), 6)
         self.write(engine())
         self.assertEqual(validate_registry(self.path), 1)
+
+    def test_builtin_references_and_recipe_badges(self):
+        entry = {**engine(), "badge": " Preview "}
+        self.write(entry, builtins=[{"id": "vllm", "badge": "BETA"}, {"id": "future-engine"}])
+        self.assertEqual(validate_registry(self.path), 3)
+        for badge in ("  ", "x" * 25, "line\nbreak", 123):
+            with self.subTest(badge=badge):
+                self.write(entry, builtins=[{"id": "vllm", "badge": badge}])
+                with self.assertRaisesRegex(ValueError, r"builtins\[0\]\.badge"):
+                    validate_registry(self.path)
+
+    def test_rejects_duplicate_builtin_ids(self):
+        self.write(engine(), builtins=[{"id": "vllm"}, {"id": "vllm"}])
+        with self.assertRaisesRegex(ValueError, "duplicate engine ID"):
+            validate_registry(self.path)
+        self.write(engine(), builtins=[{"id": engine()["id"]}])
+        with self.assertRaisesRegex(ValueError, "duplicate engine ID"):
+            validate_registry(self.path)
 
     def test_rejects_bad_schema_versions(self):
         for version in (1, "2", 2.0):

@@ -154,11 +154,18 @@ def _validate_engine(engine, location):
 
 def _trim_display_fields(document):
     # Studio strips these fields before enforcing their length constraints.
-    engines = document.get("engines") if isinstance(document, dict) else None
-    if isinstance(engines, list):
-        for engine in engines:
+    if not isinstance(document, dict):
+        return
+    for key, fields in (
+        ("engines", ("name", "version", "badge")),
+        ("builtins", ("badge",)),
+    ):
+        entries = document.get(key)
+        if not isinstance(entries, list):
+            continue
+        for engine in entries:
             if isinstance(engine, dict):
-                for field in ("name", "version"):
+                for field in fields:
                     if isinstance(engine.get(field), str):
                         engine[field] = engine[field].strip()
 
@@ -179,18 +186,24 @@ def validate_registry(path: Path) -> int:
         )
         raise ValueError(f"{location}: {error.message}")
 
-    seen = set(RESERVED_IDS)
+    seen = set()
     engines = document["engines"]
     for index, engine in enumerate(engines):
         location = f"engines[{index}]"
         engine_id = engine["id"]
-        if engine_id in seen or WINDOWS_DEVICE.fullmatch(engine_id):
+        if engine_id in seen or engine_id in RESERVED_IDS or WINDOWS_DEVICE.fullmatch(engine_id):
             raise ValueError(
                 f"{location}.id: duplicate or reserved engine ID {engine_id!r}."
             )
         seen.add(engine_id)
         _validate_engine(engine, location)
-    return len(engines)
+    builtins = document.get("builtins", [])
+    for index, reference in enumerate(builtins):
+        engine_id = reference["id"]
+        if engine_id in seen:
+            raise ValueError(f"builtins[{index}].id: duplicate engine ID {engine_id!r}.")
+        seen.add(engine_id)
+    return len(engines) + len(builtins)
 
 
 def main(argv=None) -> int:

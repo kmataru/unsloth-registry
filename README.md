@@ -30,6 +30,12 @@ The validator checks YAML syntax, the schema, and recipe rules such as unique ID
 
 `engines.schema.json` comes from Studio's `_Registry.model_json_schema()`, with closed environment key maps. Refresh the schema and the validator's cross-field checks together when Studio's recipe contract changes.
 
+## 🏷️ Built-in engines and badges
+
+The `builtins` list references engines already managed by Studio. vLLM, SGLang, Strata, and ExLlamaV3 use the IDs `vllm`, `sglang`, `strata`, and `tabbyapi`. A registry reference shares the built-in engine's installation, status, and controls. Studio skips references to engines unavailable in the running build.
+
+Both a built-in reference and a recipe can carry an optional `badge` such as `ALPHA`, `BETA`, or `Preview`. Badges are display text up to 24 characters and can change independently of the recipe version.
+
 ## 🧩 Engine recipes
 
 | Engine | Managed installation | Model formats |
