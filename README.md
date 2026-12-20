@@ -12,7 +12,7 @@ export UNSLOTH_ENGINE_REGISTRY="$PWD/engines.yaml"
 $env:UNSLOTH_ENGINE_REGISTRY = (Resolve-Path .\engines.yaml).Path
 ```
 
-In Studio, open **Settings → System → Inference engines** to install an available engine. Select it when loading a compatible model in chat. Restart Studio after updating the file.
+In Studio, open **Settings → System → Registry engines** to install an available engine. Select it when loading a compatible model in chat. Use **Check for updates** in Settings to reread the registry file.
 
 Use schema version 2 with the generic recipe runner. Update your configured file if it still uses schema version 1. Update installed engines in Studio after changing their recipes.
 Studio can restore a previous install when it matches the configured recipe.
@@ -30,20 +30,28 @@ The validator checks YAML syntax, the schema, and recipe rules such as unique ID
 
 `engines.schema.json` comes from Studio's `_Registry.model_json_schema()`, with closed environment key maps. Refresh the schema and the validator's cross-field checks together when Studio's recipe contract changes.
 
-## 🏷️ Built-in engines and badges
+## 🏷️ Engine IDs and badges
 
-The `builtins` list references engines already managed by Studio. vLLM, SGLang, Strata, and ExLlamaV3 use the IDs `vllm`, `sglang`, `strata`, and `tabbyapi`. A registry reference shares the built-in engine's installation, status, and controls. Studio skips references to engines unavailable in the running build.
+The standalone vLLM, SGLang, Strata, and ExLlamaV3 recipes use the IDs `vllm-server`, `sglang-server`, `strata-server`, and `exllamav3`. Studio manages a separate installation for each registry recipe alongside any existing built-in installation.
 
-Both a built-in reference and a recipe can carry an optional `badge` such as `ALPHA`, `BETA`, or `Preview`. Badges are display text up to 24 characters and can change independently of the recipe version.
+An optional `badge` such as `ALPHA`, `BETA`, or `Preview` is display text up to 24 characters. It can change independently of the recipe version.
 
 ## 🧩 Engine recipes
 
 | Engine | Managed installation | Model formats |
 | --- | --- | --- |
+| vLLM | CUDA 13 Python wheels on Linux x86-64 with NVIDIA driver R580 or newer | Compatible Safetensors checkpoints |
+| SGLang | CUDA 13 Python wheels on Linux x86-64 with glibc 2.34 or newer and NVIDIA driver R580 or newer | Compatible Safetensors checkpoints |
+| Strata | Verified terminal archives on Linux or Windows x86-64 with NVIDIA or AMD graphics | Strata-compatible GGUF checkpoints |
+| ExLlamaV3 | Verified TabbyAPI source and isolated CUDA 12.8 wheels on Linux or Windows x86-64 with NVIDIA driver R570 or newer | Compatible EXL3 and Safetensors checkpoints |
 | FreeToken | Isolated Python environment on Linux or Windows x86-64 with NVIDIA driver R580 or newer | Compatible Safetensors checkpoints |
 | Seppia | Verified release archives on Linux or Windows x86-64 with NVIDIA compute capability 8.6, 8.9, or 12.0 and driver R570 or newer | Compatible Safetensors, EXL3, and GGUF checkpoints |
 
-Both recipes use a single GPU. Studio checks the registry’s version and recipe fields before exposing entries. Each engine has a unique ID and a pinned upstream version. Seppia uses CUDA 13.4 archives on R580 or newer and CUDA 12.8 archives on earlier supported drivers.
+Studio checks the registry’s version and recipe fields before exposing entries. Each engine has a unique ID and a pinned upstream version. FreeToken and Seppia use one GPU. Seppia uses CUDA 13.4 archives on R580 or newer and CUDA 12.8 archives on earlier supported drivers.
+
+The vLLM and SGLang recipes run on Linux. SGLang needs the CUDA 13 toolkit and development headers for kernels that compile at runtime. [vLLM GPU installation](https://docs.vllm.ai/en/latest/getting_started/installation/gpu/) · [SGLang installation](https://github.com/sgl-project/sglang/blob/main/docs/docs/get-started/install.mdx)
+
+Strata prepares compatible model files through its pinned terminal and serves them in the foreground. ExLlamaV3 uses TabbyAPI’s CUDA 12.8 dependencies. [Strata v0.2.35](https://github.com/Niko1221/Strata/releases/tag/v0.2.35) · [TabbyAPI source at `5c1dcef`](https://github.com/theroyallab/tabbyAPI/tree/5c1dcef04a1049481a7f1aad4b27a51f396f51f1)
 
 On Windows, Studio installs FreeToken’s native runtime and kernel-cache wheels from the upstream Desktop release channel. The recipe uses CUDA 13 PyTorch and starts the installed `ft.exe` directly. Windows needs the Microsoft Visual C++ x64 Redistributable. The wheel filenames and checksums are pinned to build `g8a920adc1`. Update the pins together if upstream rotates those assets. [FreeToken Desktop release](https://github.com/FlashML-org/FreeToken-Web/releases/tag/v0.2.0-beta.29)
 

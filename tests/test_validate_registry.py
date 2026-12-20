@@ -1,3 +1,4 @@
+import ast
 import contextlib
 import io
 import tempfile
@@ -40,6 +41,27 @@ class RegistryValidationTests(unittest.TestCase):
         self.assertEqual(validate_registry(ROOT / "engines.yaml"), 6)
         self.write(engine())
         self.assertEqual(validate_registry(self.path), 1)
+
+    def test_checked_in_engines_have_standalone_recipes(self):
+        manifest = yaml.safe_load((ROOT / "engines.yaml").read_text(encoding="utf-8"))
+        self.assertNotIn("builtins", manifest)
+        self.assertEqual(
+            {entry["id"] for entry in manifest["engines"]},
+            {"vllm-server", "sglang-server", "strata-server", "exllamav3", "freetoken", "seppia"},
+        )
+        for entry in manifest["engines"]:
+            with self.subTest(engine=entry["id"]):
+                for variant in entry["variants"]:
+                    self.assertTrue(variant["install"])
+                argv = entry["launch"]["argv"]
+                if "-c" in argv and (argv[0] == '${python}' or argv[0].endswith("/python")):
+                    launcher = ast.parse(argv[argv.index("-c") + 1])
+                    for node in ast.walk(launcher):
+                        if isinstance(node, ast.Assign) and any(
+                            isinstance(target, ast.Name) and target.id == "prepare_and_serve"
+                            for target in node.targets
+                        ):
+                            ast.parse(node.value.value)
 
     def test_builtin_references_and_recipe_badges(self):
         entry = {**engine(), "badge": " Preview "}

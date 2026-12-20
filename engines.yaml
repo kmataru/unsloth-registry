@@ -1,14 +1,323 @@
 schema_version: 2
-builtins:
-  - id: vllm
-    badge: BETA
-  - id: sglang
-    badge: BETA
-  - id: strata
-    badge: ALPHA
-  - id: tabbyapi
-    badge: ALPHA
 engines:
+  - id: vllm-server
+    name: vLLM
+    badge: BETA
+    version: "0.30.0"
+    formats: [safetensors]
+    launch:
+      argv:
+        - "${install_dir}/venv/bin/python"
+        - -I
+        - -c
+        - |
+          import runpy
+          import sys
+
+          devices, model, *args = sys.argv[1:]
+          sys.argv = ["vllm", "serve", model, *args, "--tensor-parallel-size", str(len(devices.split(",")))]
+          runpy.run_module("vllm.entrypoints.cli.main", run_name="__main__")
+        - "${gpu_ids}"
+        - "${model_path}"
+        - --served-model-name
+        - "${model_id}"
+        - --host
+        - "${host}"
+        - --port
+        - "${port}"
+        - --max-model-len
+        - "${context}"
+        - --generation-config
+        - vllm
+      auth_env: VLLM_API_KEY
+    variants:
+      - id: linux-nvidia
+        match:
+          system: Linux
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 580
+        install:
+          - kind: command
+            argv: ["${uv}", venv, --python, "3.12", "${install_dir}/venv"]
+          - kind: command
+            argv:
+              - "${uv}"
+              - pip
+              - install
+              - --python
+              - "${install_dir}/venv/bin/python"
+              - --link-mode
+              - "${link_mode}"
+              - --torch-backend=cu130
+              - "vllm==${version}"
+          - kind: command
+            argv: ["${install_dir}/venv/bin/vllm", --version]
+  - id: sglang-server
+    name: SGLang
+    badge: BETA
+    version: "1.0.0"
+    formats: [safetensors]
+    reject_quantizations: [bitsandbytes]
+    launch:
+      argv:
+        - "${install_dir}/venv/bin/python"
+        - -I
+        - -c
+        - |
+          import os
+          import runpy
+          import sys
+
+          devices, *args = sys.argv[1:]
+          sys.argv = [
+              "sglang", *args, "--tp-size", str(len(devices.split(","))),
+              "--api-key", os.environ["STUDIO_SGLANG_KEY"],
+          ]
+          runpy.run_module("sglang.launch_server", run_name="__main__")
+        - "${gpu_ids}"
+        - --model-path
+        - "${model_path}"
+        - --served-model-name
+        - "${model_id}"
+        - --host
+        - "${host}"
+        - --port
+        - "${port}"
+        - --context-length
+        - "${context}"
+        - --attention-backend
+        - triton
+        - --sampling-backend
+        - pytorch
+      auth_env: STUDIO_SGLANG_KEY
+    variants:
+      - id: linux-nvidia
+        match:
+          system: Linux
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 580
+        install:
+          - kind: command
+            argv: ["${uv}", venv, --python, "3.12", "${install_dir}/venv"]
+          - kind: command
+            argv:
+              - "${uv}"
+              - pip
+              - install
+              - --python
+              - "${install_dir}/venv/bin/python"
+              - --link-mode
+              - "${link_mode}"
+              - --torch-backend=cu130
+              - "sglang==${version}"
+          - kind: command
+            argv: ["${install_dir}/venv/bin/python", -I, -c, "import sglang; print(sglang.__version__)"]
+  - id: strata-server
+    name: Strata
+    badge: ALPHA
+    version: "0.2.35"
+    formats: [gguf]
+    gpu_selection: physical
+    readiness:
+      path: /health
+      ready_field: [loaded]
+      equals: true
+      context_field: [max_context]
+    launch:
+      argv:
+        - "${python}"
+        - -I
+        - -c
+        - |
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          bundle, run_dir, model, host, port, context, devices, version = sys.argv[1:]
+          bundle, run_dir = Path(bundle), Path(run_dir)
+          data = bundle.parent / "strata-data"
+          feed = f"https://github.com/Niko1221/Strata/releases/download/v{version}/strata-feed.json"
+          homes = {
+              "STRATA_DATA_DIR": str(data),
+              "STRATA_COMPONENTS_DIR": str(bundle / "components"),
+              "STRATA_UPDATE_FEED": feed,
+              "XDG_DATA_HOME": str(data),
+              "XDG_CACHE_HOME": str(data / "cache"),
+              "XDG_CONFIG_HOME": str(run_dir / "config"),
+              "XDG_STATE_HOME": str(run_dir / "state"),
+          }
+          if os.name == "nt":
+              homes.update(APPDATA=homes["XDG_CONFIG_HOME"], LOCALAPPDATA=homes["XDG_STATE_HOME"])
+          interpreter = bundle / ("python/python.exe" if os.name == "nt" else "python/bin/python3")
+          # Prepare via the pinned terminal's runner, then serve in the same child process.
+          prepare_and_serve = """
+          import sys
+
+          bundle, model, host, port, context, devices, feed, data = sys.argv[1:]
+          sys.path.insert(0, bundle)
+          if sys.platform == "win32":
+              sys.modules["_wmi"] = None
+          from strata_cli.cli import main, parser
+          from strata_cli.launch import cmd
+          from strata_cli.launch.catalog import Catalog
+          from strata_cli.launch.runner import Runner
+
+          args = parser().parse_args([
+              "launch", "--model-path", model, "--data-dir", data, "--gpu", devices,
+              "--access", "local", "--port", port, "--tune", "skip",
+              "--api-key-env", "STRATA_API_KEY", "--yes", "--no-tui",
+              *(["--context", context] if int(context) else []),
+          ])
+          catalog = Catalog()
+          settings, notes = cmd.settings_from_args(args, catalog)
+          settings, defaults = cmd.apply_defaults(settings, catalog)
+          for notice in [*notes, *defaults]:
+              if notice.level == "error":
+                  raise SystemExit(notice.line())
+          settings.name = "studio"
+          result = Runner(
+              settings, catalog=catalog, emit=cmd._printer(), feed=feed, assume_yes=True,
+          ).run(start=False)
+          if result.engine_problem:
+              raise SystemExit(result.final_text)
+          raise SystemExit(main(["serve", "--profile", result.profile, "--host", host, "--port", port]))
+          """
+          raise SystemExit(subprocess.call(
+              [str(interpreter), "-I", "-c", prepare_and_serve, str(bundle), model,
+               host, port, context, devices, feed, str(data)],
+              env={**os.environ, **homes},
+          ))
+        - "${install_dir}"
+        - "${work_dir}"
+        - "${model_path}"
+        - "${host}"
+        - "${port}"
+        - "${context}"
+        - "${gpu_ids}"
+        - "${version}"
+      auth_env: STRATA_API_KEY
+    variants:
+      - id: linux-x86-64
+        match:
+          system: Linux
+          architecture: x86_64
+        install:
+          - kind: archive
+            url: https://github.com/Niko1221/Strata/releases/download/v0.2.35/strata-control-0.1.85-linux-x86_64.tar.gz
+            format: tar.gz
+            sha256: bd4875799f35bba0c9a32992ad6aa3f14248453a839629cdfed51ab17c23b51b
+          - kind: command
+            argv: ["${install_dir}/python/bin/python3", -I, -c, "import sys; sys.path.insert(0, sys.argv[1]); from strata_cli.cli import parser; parser()", "${install_dir}"]
+      - id: windows-x86-64
+        match:
+          system: Windows
+          architecture: x86_64
+        install:
+          - kind: archive
+            url: https://github.com/Niko1221/Strata/releases/download/v0.2.35/strata-control-0.1.85-windows-x86_64.zip
+            format: zip
+            sha256: f31c7dc6de6d907797736df7f40160b2a53d430ef9b95dd7ed3a5656678fd1e0
+          - kind: command
+            argv: ["${install_dir}/python/python.exe", -I, -c, "import sys; sys.path.insert(0, sys.argv[1]); from strata_cli.cli import parser; parser()", "${install_dir}"]
+  - id: exllamav3
+    name: ExLlamaV3
+    badge: ALPHA
+    version: "5c1dcef"
+    formats: [safetensors, exl3]
+    reject_quantizations: [bitsandbytes]
+    readiness:
+      path: /v1/model
+      ready_field: [id]
+    launch:
+      argv:
+        - "${python}"
+        - -I
+        - -c
+        - |
+          import os
+          from pathlib import Path
+          import shutil
+          import subprocess
+          import sys
+
+          root, model_path, host, port, context = sys.argv[1:]
+          root, model = Path(root), Path(model_path)
+          source = root / "tabbyAPI-5c1dcef04a1049481a7f1aad4b27a51f396f51f1"
+          interpreter = root / ("venv/Scripts/python.exe" if os.name == "nt" else "venv/bin/python")
+          for name in ("templates", "sampler_overrides"):
+              if (source / name).is_dir():
+                  shutil.copytree(source / name, name)
+          key = os.environ["STUDIO_TABBY_KEY"]
+          fd = os.open("api_tokens.yml", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+          with os.fdopen(fd, "w", encoding="utf-8") as tokens:
+              tokens.write(f"api_key: {key}\nadmin_key: {key}\n")
+          cache = max(256, (int(context) + 255) // 256 * 256)
+          raise SystemExit(subprocess.call([
+              str(interpreter), str(source / "main.py"), "--host", host, "--port", port,
+              "--model-dir", str(model.parent), "--model-name", model.name, "--max-seq-len", context,
+              "--cache-size", str(cache), "--chunk-size", str(min(2048, cache)),
+              "--api-servers", "OAI", "--log-auth-keys", "false",
+          ]))
+        - "${install_dir}"
+        - "${model_path}"
+        - "${host}"
+        - "${port}"
+        - "${context}"
+      auth_env: STUDIO_TABBY_KEY
+    variants:
+      - id: linux-nvidia
+        match:
+          system: Linux
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 570
+        install:
+          - kind: archive
+            url: https://github.com/theroyallab/tabbyAPI/archive/5c1dcef04a1049481a7f1aad4b27a51f396f51f1.tar.gz
+            format: tar.gz
+            sha256: 7adca038b912d4f605c05f40f2f90d541dc7e7119b0328a705ada0901e131794
+          - kind: command
+            argv: ["${uv}", venv, --python, "3.12", "${install_dir}/venv"]
+          - kind: command
+            argv:
+              - "${uv}"
+              - pip
+              - install
+              - --python
+              - "${install_dir}/venv/bin/python"
+              - --link-mode
+              - "${link_mode}"
+              - "${install_dir}/tabbyAPI-5c1dcef04a1049481a7f1aad4b27a51f396f51f1[cu12]"
+          - kind: command
+            argv: ["${install_dir}/venv/bin/python", -I, -c, "import exllamav3; import torch; print(torch.__version__)"]
+      - id: windows-nvidia
+        match:
+          system: Windows
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 570
+        install:
+          - kind: archive
+            url: https://github.com/theroyallab/tabbyAPI/archive/5c1dcef04a1049481a7f1aad4b27a51f396f51f1.tar.gz
+            format: tar.gz
+            sha256: 7adca038b912d4f605c05f40f2f90d541dc7e7119b0328a705ada0901e131794
+          - kind: command
+            argv: ["${uv}", venv, --python, "3.12", "${install_dir}/venv"]
+          - kind: command
+            argv:
+              - "${uv}"
+              - pip
+              - install
+              - --python
+              - "${install_dir}/venv/Scripts/python.exe"
+              - --link-mode
+              - "${link_mode}"
+              - "${install_dir}/tabbyAPI-5c1dcef04a1049481a7f1aad4b27a51f396f51f1[cu12]"
+          - kind: command
+            argv: ["${install_dir}/venv/Scripts/python.exe", -I, -c, "import exllamav3; import torch; print(torch.__version__)"]
   - id: freetoken
     name: FreeToken
     version: "0.2.5"
