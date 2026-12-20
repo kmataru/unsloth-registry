@@ -28,10 +28,8 @@ class RegistryValidationTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.path = Path(temp.name) / "registry.yaml"
 
-    def write(self, *engines, version=2, builtins=None):
+    def write(self, *engines, version=2):
         manifest = {"schema_version": version, "engines": list(engines)}
-        if builtins is not None:
-            manifest["builtins"] = builtins
         self.path.write_text(
             yaml.safe_dump(manifest),
             encoding="utf-8",
@@ -81,22 +79,21 @@ class RegistryValidationTests(unittest.TestCase):
                     for v in variants
                 ))
 
-    def test_builtin_references_and_recipe_badges(self):
+    def test_recipe_badges(self):
         entry = {**engine(), "badge": " Preview "}
-        self.write(entry, builtins=[{"id": "vllm", "badge": "BETA"}, {"id": "future-engine"}])
-        self.assertEqual(validate_registry(self.path), 3)
+        self.write(entry)
+        self.assertEqual(validate_registry(self.path), 1)
         for badge in ("  ", "x" * 25, "line\nbreak", 123):
             with self.subTest(badge=badge):
-                self.write(entry, builtins=[{"id": "vllm", "badge": badge}])
-                with self.assertRaisesRegex(ValueError, r"builtins\[0\]\.badge"):
+                self.write({**engine(), "badge": badge})
+                with self.assertRaisesRegex(ValueError, r"engines\[0\]\.badge"):
                     validate_registry(self.path)
 
-    def test_rejects_duplicate_builtin_ids(self):
-        self.write(engine(), builtins=[{"id": "vllm"}, {"id": "vllm"}])
-        with self.assertRaisesRegex(ValueError, "duplicate engine ID"):
-            validate_registry(self.path)
-        self.write(engine(), builtins=[{"id": engine()["id"]}])
-        with self.assertRaisesRegex(ValueError, "duplicate engine ID"):
+    def test_rejects_builtin_engine_references(self):
+        manifest = {"schema_version": 2, "engines": [engine()]}
+        manifest["builtins"] = [{"id": "vllm", "badge": "BETA"}]
+        self.path.write_text(yaml.safe_dump(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "'builtins' was unexpected"):
             validate_registry(self.path)
 
     def test_rejects_bad_schema_versions(self):

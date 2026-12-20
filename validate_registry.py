@@ -161,18 +161,14 @@ def _trim_display_fields(document):
     # Studio strips these fields before enforcing their length constraints.
     if not isinstance(document, dict):
         return
-    for key, fields in (
-        ("engines", ("name", "version", "badge")),
-        ("builtins", ("badge",)),
-    ):
-        entries = document.get(key)
-        if not isinstance(entries, list):
-            continue
-        for engine in entries:
-            if isinstance(engine, dict):
-                for field in fields:
-                    if isinstance(engine.get(field), str):
-                        engine[field] = engine[field].strip()
+    entries = document.get("engines")
+    if not isinstance(entries, list):
+        return
+    for engine in entries:
+        if isinstance(engine, dict):
+            for field in ("name", "version", "badge"):
+                if isinstance(engine.get(field), str):
+                    engine[field] = engine[field].strip()
 
 
 def validate_registry(path: Path) -> int:
@@ -202,13 +198,7 @@ def validate_registry(path: Path) -> int:
             )
         seen.add(engine_id)
         _validate_engine(engine, location)
-    builtins = document.get("builtins", [])
-    for index, reference in enumerate(builtins):
-        engine_id = reference["id"]
-        if engine_id in seen:
-            raise ValueError(f"builtins[{index}].id: duplicate engine ID {engine_id!r}.")
-        seen.add(engine_id)
-    return len(engines) + len(builtins)
+    return len(engines)
 
 
 def main(argv=None) -> int:
