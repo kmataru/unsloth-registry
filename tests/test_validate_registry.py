@@ -38,7 +38,7 @@ class RegistryValidationTests(unittest.TestCase):
         )
 
     def test_checked_in_registry_and_new_engine_are_valid(self):
-        self.assertEqual(validate_registry(ROOT / "engines.yaml"), 6)
+        self.assertEqual(validate_registry(ROOT / "engines.yaml"), 4)
         self.write(engine())
         self.assertEqual(validate_registry(self.path), 1)
 
@@ -47,7 +47,7 @@ class RegistryValidationTests(unittest.TestCase):
         self.assertNotIn("builtins", manifest)
         self.assertEqual(
             {entry["id"] for entry in manifest["engines"]},
-            {"vllm-server", "sglang-server", "strata-server", "exllamav3", "freetoken", "seppia"},
+            {"vllm-server", "sglang-server", "strata-server", "exllamav3"},
         )
         for entry in manifest["engines"]:
             with self.subTest(engine=entry["id"]):

@@ -44,18 +44,14 @@ An optional `badge` such as `ALPHA`, `BETA`, or `Preview` is display text up to 
 | SGLang | CUDA 13 Python wheels on Linux x86-64 with glibc 2.34 or newer and NVIDIA driver R580 or newer | Compatible Safetensors checkpoints |
 | Strata | Verified terminal archives on Linux or Windows x86-64 with NVIDIA or AMD graphics | Strata-compatible GGUF checkpoints |
 | ExLlamaV3 | Verified TabbyAPI source and isolated CUDA 12.8 wheels on Linux or Windows x86-64 with NVIDIA driver R570 or newer | Compatible EXL3 and Safetensors checkpoints |
-| FreeToken | Isolated Python environment on Linux or Windows x86-64 with NVIDIA driver R580 or newer | Compatible Safetensors checkpoints |
-| Seppia | Verified release archives on Linux or Windows x86-64 with NVIDIA compute capability 8.6, 8.9, or 12.0 and driver R570 or newer | Compatible Safetensors, EXL3, and GGUF checkpoints |
 
-Studio checks the registry’s version and recipe fields before exposing entries. Each engine has a unique ID and a pinned upstream version. FreeToken and Seppia use one GPU. Seppia uses CUDA 13.4 archives on R580 or newer and CUDA 12.8 archives on earlier supported drivers.
+Studio checks the registry’s version and recipe fields before exposing entries. Each engine has a unique ID and a pinned upstream version.
 
 The vLLM and SGLang recipes run on Linux. SGLang needs the CUDA 13 toolkit and development headers for kernels that compile at runtime. [vLLM GPU installation](https://docs.vllm.ai/en/latest/getting_started/installation/gpu/) · [SGLang installation](https://github.com/sgl-project/sglang/blob/main/docs/docs/get-started/install.mdx)
 
 Strata prepares compatible model files through its pinned terminal and serves them in the foreground. ExLlamaV3 uses TabbyAPI’s CUDA 12.8 dependencies. [Strata v0.2.35](https://github.com/Niko1221/Strata/releases/tag/v0.2.35) · [TabbyAPI source at `5c1dcef`](https://github.com/theroyallab/tabbyAPI/tree/5c1dcef04a1049481a7f1aad4b27a51f396f51f1)
 
-On Windows, Studio installs FreeToken’s native runtime and kernel-cache wheels from the upstream Desktop release channel. The recipe uses CUDA 13 PyTorch and starts the installed `ft.exe` directly. Windows needs the Microsoft Visual C++ x64 Redistributable. The wheel filenames and checksums are pinned to build `g8a920adc1`. Update the pins together if upstream rotates those assets. [FreeToken Desktop release](https://github.com/FlashML-org/FreeToken-Web/releases/tag/v0.2.0-beta.29)
-
-See the upstream model and platform requirements. [FreeToken install guide](https://github.com/FlashML-org/FreeToken/blob/main/docs/install.md) · [Seppia v0.8.0 release](https://github.com/sfumato-ai/seppia/releases/tag/v0.8.0)
+FreeToken and Seppia are available through the [community registry](https://github.com/kmataru/unsloth-community-registry).
 
 ## 📝 Write a recipe
 
