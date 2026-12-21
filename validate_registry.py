@@ -15,7 +15,7 @@ from jsonschema.exceptions import best_match
 ROOT = Path(__file__).resolve().parent
 SCHEMA_FILE = ROOT / "engines.schema.json"
 MAX_BYTES = 256 * 1024
-RESERVED_IDS = {"auto", "default", "vllm", "sglang", "maya", "strata", "tabbyapi"}
+RESERVED_IDS = {"auto", "default", "maya"}
 WINDOWS_DEVICE = re.compile(r"(?:con|prn|aux|nul|com[0-9]|lpt[0-9])\Z")
 COMMON_VARS = {"install_dir", "python", "version", "exe_suffix"}
 INSTALL_VARS = COMMON_VARS | {"uv", "link_mode"}
@@ -28,6 +28,9 @@ LAUNCH_VARS = COMMON_VARS | {
     "context",
     "gpu_id",
     "gpu_ids",
+    "gguf_file",
+    "mtp",
+    "parallel_requests",
 }
 
 # JSON Schema accepts integral floats. Studio's strict integer fields do not.

@@ -45,7 +45,7 @@ class RegistryValidationTests(unittest.TestCase):
         self.assertNotIn("builtins", manifest)
         self.assertEqual(
             {entry["id"] for entry in manifest["engines"]},
-            {"vllm-server", "sglang-server", "strata-server", "exllamav3"},
+            {"vllm", "sglang", "strata", "tabbyapi"},
         )
         for entry in manifest["engines"]:
             with self.subTest(engine=entry["id"]):
@@ -64,7 +64,7 @@ class RegistryValidationTests(unittest.TestCase):
     def test_vllm_and_sglang_have_windows_wsl2_recipes(self):
         manifest = yaml.safe_load((ROOT / "engines.yaml").read_text(encoding="utf-8"))
         engines = {entry["id"]: entry for entry in manifest["engines"]}
-        for key in ("vllm-server", "sglang-server"):
+        for key in ("vllm", "sglang"):
             with self.subTest(engine=key):
                 variants = engines[key]["variants"]
                 self.assertTrue(any(v["match"]["system"] == "Linux" for v in variants))

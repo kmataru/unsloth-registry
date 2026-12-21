@@ -1,6 +1,6 @@
 schema_version: 2
 engines:
-  - id: vllm-server
+  - id: vllm
     name: vLLM
     badge: BETA
     logo: vllm.svg
@@ -104,7 +104,7 @@ engines:
               - "${install_dir}"
           - kind: command
             argv: ["${install_dir}/venv/bin/vllm", --version]
-  - id: sglang-server
+  - id: sglang
     name: SGLang
     badge: BETA
     logo: sglang.png
@@ -215,7 +215,7 @@ engines:
               - "${install_dir}"
           - kind: command
             argv: ["${install_dir}/venv/bin/python", -I, -m, sglang.launch_server, --help]
-  - id: strata-server
+  - id: strata
     name: Strata
     badge: ALPHA
     version: "0.2.35"
@@ -240,7 +240,7 @@ engines:
           import subprocess
           import sys
 
-          bundle, run_dir, model, host, port, context, devices, version = sys.argv[1:]
+          bundle, run_dir, model, host, port, context, devices, version, repo, gguf_file, mtp, parallel = sys.argv[1:]
           bundle, run_dir = Path(bundle), Path(run_dir)
           data = bundle.parent / "strata-data"
           feed = f"https://github.com/Niko1221/Strata/releases/download/v{version}/strata-feed.json"
@@ -260,7 +260,7 @@ engines:
           prepare_and_serve = """
           import sys
 
-          bundle, model, host, port, context, devices, feed, data = sys.argv[1:]
+          bundle, model, host, port, context, devices, feed, data, repo, gguf_file, mtp, parallel = sys.argv[1:]
           sys.path.insert(0, bundle)
           if sys.platform == "win32":
               sys.modules["_wmi"] = None
@@ -269,10 +269,18 @@ engines:
           from strata_cli.launch.catalog import Catalog
           from strata_cli.launch.runner import Runner
 
+          build = gguf_file.split("/", 1)[0]
+          catalog_args = []
+          if (repo.lower() == "unsloth/qwen4-35b-a3b-gguf"
+              and build in ("UD-Q4_K_XL", "UD-IQ4_XS", "UD-IQ3_XXS")
+              and gguf_file == f"{build}/Qwen4-35B-A3B-{build}-00001-of-00002.gguf"):
+              catalog_args = ["--family", "qwen4-35b-a3b", "--model", build]
           args = parser().parse_args([
               "launch", "--model-path", model, "--data-dir", data, "--gpu", devices,
               "--access", "local", "--port", port, "--tune", "skip",
               "--api-key-env", "STRATA_API_KEY", "--yes", "--no-tui",
+              *catalog_args, "--mtp", mtp,
+              *(["--parallel", parallel] if parallel else []),
               *(["--context", context] if int(context) else []),
           ])
           catalog = Catalog()
@@ -291,7 +299,7 @@ engines:
           """
           raise SystemExit(subprocess.call(
               [str(interpreter), "-I", "-c", prepare_and_serve, str(bundle), model,
-               host, port, context, devices, feed, str(data)],
+               host, port, context, devices, feed, str(data), repo, gguf_file, mtp, parallel],
               env={**os.environ, **homes},
           ))
         - "${install_dir}"
@@ -302,6 +310,10 @@ engines:
         - "${context}"
         - "${gpu_ids}"
         - "${version}"
+        - "${model_id}"
+        - "${gguf_file}"
+        - "${mtp}"
+        - "${parallel_requests}"
       auth_env: STRATA_API_KEY
     variants:
       - id: linux-x86-64
@@ -326,7 +338,7 @@ engines:
             sha256: f31c7dc6de6d907797736df7f40160b2a53d430ef9b95dd7ed3a5656678fd1e0
           - kind: command
             argv: ["${install_dir}/python/python.exe", -I, -c, "import sys; sys.path.insert(0, sys.argv[1]); from strata_cli.cli import parser; parser()", "${install_dir}"]
-  - id: exllamav3
+  - id: tabbyapi
     name: ExLlamaV3
     badge: ALPHA
     version: "5c1dcef"

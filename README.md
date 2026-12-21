@@ -32,7 +32,7 @@ The validator checks YAML syntax, the schema, and recipe rules such as unique ID
 
 ## 🏷️ Engine IDs and badges
 
-The standalone vLLM, SGLang, Strata, and ExLlamaV3 recipes use the IDs `vllm-server`, `sglang-server`, `strata-server`, and `exllamav3`. Studio manages a separate installation for each registry recipe alongside any existing built-in installation.
+The vLLM, SGLang, Strata, and ExLlamaV3 recipes use Studio's existing engine IDs `vllm`, `sglang`, `strata`, and `tabbyapi`. Studio shows an existing installation under its registry entry. Update an installation in Studio if the registry recipe requires a different environment.
 
 An optional `badge` such as `ALPHA`, `BETA`, or `Preview` is display text up to 24 characters. It can change independently of the recipe version.
 
@@ -70,7 +70,7 @@ Use `${variable}` placeholders in arguments and environment values. Studio runs 
 | --- | --- |
 | Install and launch | `install_dir`, `python`, `version`, `exe_suffix` |
 | Install only | `uv`, `link_mode` |
-| Launch only | `work_dir`, `host`, `port`, `model_path`, `model_id`, `context`, `gpu_id`, `gpu_ids` |
+| Launch only | `work_dir`, `host`, `port`, `model_path`, `model_id`, `context`, `gpu_id`, `gpu_ids`, `gguf_file`, `mtp`, `parallel_requests` |
 
 Only configure registry files you trust. Recipe commands run with Studio’s local permissions when an engine is installed or loaded.
 
