@@ -3,8 +3,13 @@ engines:
   - id: vllm-server
     name: vLLM
     badge: BETA
+    logo: vllm.svg
     version: "0.30.0"
     formats: [safetensors]
+    capabilities:
+      speculative_decoding: true
+      tool_calling: true
+      int4_pipeline_constraint: true
     launch:
       argv:
         - "${install_dir}/venv/bin/python"
@@ -102,8 +107,13 @@ engines:
   - id: sglang-server
     name: SGLang
     badge: BETA
+    logo: sglang.png
     version: "1.0.0"
     formats: [safetensors]
+    capabilities:
+      lora_alias_collision: true
+      max_port: 65535
+      kv_cache_fp8_with_lora: true
     reject_quantizations: [bitsandbytes]
     launch:
       argv:
@@ -210,6 +220,9 @@ engines:
     badge: ALPHA
     version: "0.2.35"
     formats: [gguf]
+    capabilities:
+      mtp: true
+      parallel_requests: true
     gpu_selection: physical
     readiness:
       path: /health

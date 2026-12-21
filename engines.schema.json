@@ -153,6 +153,10 @@
         "readiness": {
           "$ref": "#/$defs/Readiness"
         },
+        "capabilities": {
+          "$ref": "#/$defs/Capabilities",
+          "default": {}
+        },
         "launch": {
           "anyOf": [
             {
@@ -285,6 +289,22 @@
         }
       },
       "title": "Readiness",
+      "type": "object"
+    },
+    "Capabilities": {
+      "additionalProperties": false,
+      "properties": {
+        "speculative_decoding": {"default": false, "title": "Speculative Decoding", "type": "boolean"},
+        "tool_calling": {"default": false, "title": "Tool Calling", "type": "boolean"},
+        "int4_pipeline_constraint": {"default": false, "title": "Int4 Pipeline Constraint", "type": "boolean"},
+        "lora_alias_collision": {"default": false, "title": "Lora Alias Collision", "type": "boolean"},
+        "max_port": {"anyOf": [{"type": "integer"}, {"type": "null"}], "default": null, "title": "Max Port"},
+        "kv_cache_fp8_with_lora": {"default": false, "title": "Kv Cache Fp8 With Lora", "type": "boolean"},
+        "thought_closers": {"items": {"type": "string"}, "title": "Thought Closers", "type": "array"},
+        "mtp": {"default": false, "title": "Mtp", "type": "boolean"},
+        "parallel_requests": {"default": false, "title": "Parallel Requests", "type": "boolean"}
+      },
+      "title": "Capabilities",
       "type": "object"
     },
     "RecipeVariant": {
