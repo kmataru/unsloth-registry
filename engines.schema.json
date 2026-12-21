@@ -105,6 +105,13 @@
           "default": null,
           "title": "Badge"
         },
+        "logo": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._/-]+$",
+          "title": "Logo",
+          "type": "string"
+        },
         "version": {
           "maxLength": 100,
           "minLength": 1,
