@@ -1,5 +1,142 @@
 {
   "$defs": {
+    "RunOption": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]{0,62}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "minLength": 1,
+          "pattern": "^[^\\x00]+$",
+          "title": "Label",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^[^\\x00]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "kind": {
+          "enum": [
+            "choice",
+            "integer",
+            "number",
+            "boolean"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "default": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "maxLength": 63,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        },
+        "minimum": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Minimum"
+        },
+        "maximum": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Maximum"
+        },
+        "unquantized_only": {
+          "default": false,
+          "title": "Unquantized Only",
+          "type": "boolean"
+        },
+        "choices": {
+          "items": {
+            "$ref": "#/$defs/RunOptionChoice"
+          },
+          "maxItems": 32,
+          "title": "Choices",
+          "type": "array"
+        },
+        "args": {
+          "items": {
+            "pattern": "^[^\\x00]*$",
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Args",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "kind"
+      ],
+      "title": "RunOption",
+      "type": "object"
+    },
+    "RunOptionChoice": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:+-]{0,62}$",
+          "title": "Value",
+          "type": "string"
+        },
+        "label": {
+          "minLength": 1,
+          "pattern": "^[^\\x00]+$",
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "label"
+      ],
+      "title": "RunOptionChoice",
+      "type": "object"
+    },
     "ArchiveStep": {
       "additionalProperties": false,
       "properties": {
@@ -79,6 +216,12 @@
     "EngineEntry": {
       "additionalProperties": false,
       "properties": {
+        "run_options": {
+          "items": {"$ref": "#/$defs/RunOption"},
+          "maxItems": 32,
+          "title": "Run Options",
+          "type": "array"
+        },
         "id": {
           "pattern": "^[a-z][a-z0-9-]{0,62}$",
           "title": "Id",

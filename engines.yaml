@@ -6,6 +6,58 @@ engines:
     logo: vllm.svg
     version: "0.30.0"
     formats: [safetensors]
+    run_options:
+      - id: parallelism
+        label: "Multi-GPU mode"
+        kind: "choice"
+        description: "Choose how the model uses the selected GPUs."
+        choices: [{"value":"tensor","label":"Tensor parallel"},{"value":"pipeline","label":"Pipeline parallel"},{"value":"data","label":"Replicas"}]
+        default: "tensor"
+      - id: precision
+        label: "Weight precision"
+        kind: "choice"
+        description: "Override the checkpoint's load precision. Use Model default for prequantized checkpoints."
+        unquantized_only: true
+        choices: [{"value":"bf16","label":"BF16"},{"value":"fp16","label":"FP16"},{"value":"int4","label":"INT4"},{"value":"int8","label":"INT8"},{"value":"fp8","label":"FP8"}]
+      - id: kv_cache_dtype
+        label: "KV cache type"
+        kind: "choice"
+        description: "FP8 reduces KV cache memory on supported models."
+        choices: [{"value":"fp8","label":"FP8 E4M3"}]
+        args: ["--kv-cache-dtype","${value}"]
+      - id: gpu_memory_utilization
+        label: "GPU memory fraction"
+        kind: "number"
+        description: "Fraction of each GPU the engine may use. Leave blank for the engine default."
+        minimum: 0.05
+        maximum: 0.99
+        args: ["--gpu-memory-utilization","${value}"]
+      - id: seed
+        label: "Seed"
+        kind: "integer"
+        description: "Fix the engine's initial random seed."
+        minimum: 0
+        maximum: 2147483647
+        args: ["--seed","${value}"]
+      - id: max_sequences
+        label: "Concurrent sequences"
+        kind: "integer"
+        description: "Maximum sequences scheduled together."
+        minimum: 1
+        maximum: 1024
+        args: ["--max-num-seqs","${value}"]
+      - id: batch_tokens
+        label: "Batched tokens"
+        kind: "integer"
+        description: "Maximum tokens scheduled in one iteration."
+        minimum: 1
+        maximum: 262144
+        args: ["--max-num-batched-tokens","${value}"]
+      - id: eager
+        label: "Eager execution"
+        kind: "boolean"
+        description: "Disable CUDA graphs to reduce graph memory use."
+        args: ["--enforce-eager"]
     capabilities:
       speculative_decoding: true
       tool_calling: true
@@ -16,6 +68,7 @@ engines:
         - -I
         - -c
         - |
+          import json
           import os
           from pathlib import Path
           import runpy
@@ -26,11 +79,44 @@ engines:
               os.environ["CUDA_HOME"] = str(cuda)
               os.environ["CPATH"] = str(cuda / "include")
               os.environ["PATH"] = str(cuda / "bin") + os.pathsep + os.environ.get("PATH", os.defpath)
-          devices, model, *args = sys.argv[1:]
-          sys.argv = ["vllm", "serve", model, *args, "--tensor-parallel-size", str(len(devices.split(",")))]
+          devices, model, settings, *args = sys.argv[1:]
+          settings = json.loads(settings)
+          gpu_count = str(len(devices.split(",")))
+          mode = settings.get("parallelism", "tensor")
+          parallel = ["--tensor-parallel-size", gpu_count if mode == "tensor" else "1"]
+          if mode == "pipeline":
+              parallel += ["--pipeline-parallel-size", gpu_count]
+          elif mode == "data":
+              parallel += ["--data-parallel-size", gpu_count]
+          if int(gpu_count) > 1:
+              parallel += ["--data-parallel-backend" if mode == "data" else "--distributed-executor-backend", "mp"]
+          precision = settings.get("precision", "auto")
+          if precision in ("bf16", "fp16"):
+              args += ["--dtype", {"bf16": "bfloat16", "fp16": "float16"}[precision]]
+          elif precision == "int4" and mode != "pipeline":
+              args += ["--quantization", "bitsandbytes", "--load-format", "bitsandbytes"]
+          elif precision in ("int4", "int8", "fp8"):
+              config = {
+                  "_type": {"int4": "Int4WeightOnlyConfig", "int8": "Int8WeightOnlyConfig",
+                            "fp8": "Float8WeightOnlyConfig"}[precision],
+                  "_version": 1 if precision == "int8" else 2,
+                  "_data": {"set_inductor_config": True},
+              }
+              if precision == "int4":
+                  config["_data"].update(
+                      group_size=32,
+                      int4_packing_format={"_type": "Int4PackingFormat", "_data": "TILE_PACKED_TO_4D"},
+                      int4_choose_qparams_algorithm={"_type": "Int4ChooseQParamsAlgorithm", "_data": "HQQ"},
+                  )
+              args += ["--quantization", "torchao", "--hf-overrides",
+                       json.dumps({"quantization_config_dict_json": json.dumps(config)})]
+              if precision == "fp8":
+                  args += ["--enforce-eager"]
+          sys.argv = ["vllm", "serve", model, *args, *parallel]
           runpy.run_module("vllm.entrypoints.cli.main", run_name="__main__")
         - "${gpu_ids}"
         - "${model_path}"
+        - "${run_options}"
         - --served-model-name
         - "${model_id}"
         - --host
@@ -63,6 +149,8 @@ engines:
               - "${link_mode}"
               - --torch-backend=cu130
               - "vllm==${version}"
+              - bitsandbytes==0.49.2
+              - torchao==0.17.0
           - kind: command
             argv: ["${install_dir}/venv/bin/vllm", --version]
       - id: windows-nvidia-wsl2
@@ -87,6 +175,8 @@ engines:
               - "--only-binary=:all:"
               - --torch-backend=cu130
               - "vllm==${version}"
+              - bitsandbytes==0.49.2
+              - torchao==0.17.0
               - nvidia-cuda-nvcc==13.0.88
           - kind: command
             argv:
@@ -115,12 +205,64 @@ engines:
       max_port: 65535
       kv_cache_fp8_with_lora: true
     reject_quantizations: [bitsandbytes]
+    run_options:
+      - id: parallelism
+        label: "Multi-GPU mode"
+        kind: "choice"
+        description: "Choose how the model uses the selected GPUs."
+        choices: [{"value":"tensor","label":"Tensor parallel"},{"value":"pipeline","label":"Pipeline parallel"},{"value":"data","label":"Replicas"}]
+        default: "tensor"
+      - id: precision
+        label: "Weight precision"
+        kind: "choice"
+        description: "Override the checkpoint's load precision. Use Model default for prequantized checkpoints."
+        unquantized_only: true
+        choices: [{"value":"bf16","label":"BF16"},{"value":"fp16","label":"FP16"},{"value":"fp8","label":"FP8"}]
+      - id: kv_cache_dtype
+        label: "KV cache type"
+        kind: "choice"
+        description: "FP8 reduces KV cache memory on supported models."
+        choices: [{"value":"fp8","label":"FP8 E4M3"}]
+      - id: gpu_memory_utilization
+        label: "GPU memory fraction"
+        kind: "number"
+        description: "Fraction of each GPU the engine may use. Leave blank for the engine default."
+        minimum: 0.05
+        maximum: 0.99
+        args: ["--mem-fraction-static","${value}"]
+      - id: seed
+        label: "Seed"
+        kind: "integer"
+        description: "Fix the engine's initial random seed."
+        minimum: 0
+        maximum: 2147483647
+        args: ["--random-seed","${value}"]
+      - id: max_sequences
+        label: "Concurrent requests"
+        kind: "integer"
+        description: "Maximum requests served together."
+        minimum: 1
+        maximum: 1024
+        args: ["--max-running-requests","${value}"]
+      - id: prefill_chunk
+        label: "Prefill chunk tokens"
+        kind: "integer"
+        description: "Split long prompts into chunks of this size."
+        minimum: 1
+        maximum: 262144
+        args: ["--chunked-prefill-size","${value}"]
+      - id: disable_cuda_graph
+        label: "Disable CUDA graphs"
+        kind: "boolean"
+        description: "Use eager execution for models that cannot capture CUDA graphs."
+        args: ["--disable-cuda-graph"]
     launch:
       argv:
         - "${install_dir}/venv/bin/python"
         - -I
         - -c
         - |
+          import json
           import os
           from pathlib import Path
           import runpy
@@ -131,13 +273,29 @@ engines:
               os.environ["CUDA_HOME"] = str(cuda)
               os.environ["CPATH"] = str(cuda / "include")
               os.environ["PATH"] = str(cuda / "bin") + os.pathsep + os.environ.get("PATH", os.defpath)
-          devices, *args = sys.argv[1:]
+          devices, settings, *args = sys.argv[1:]
+          settings = json.loads(settings)
+          gpu_count = str(len(devices.split(",")))
+          mode = settings.get("parallelism", "tensor")
+          parallel = ["--tp-size", gpu_count if mode == "tensor" else "1"]
+          if mode == "pipeline":
+              parallel += ["--pp-size", gpu_count]
+          elif mode == "data":
+              parallel += ["--dp-size", gpu_count]
+          precision = settings.get("precision", "auto")
+          if precision in ("bf16", "fp16"):
+              args += ["--dtype", {"bf16": "bfloat16", "fp16": "float16"}[precision]]
+          elif precision == "fp8":
+              args += ["--quantization", "fp8"]
+          if settings.get("kv_cache_dtype") == "fp8":
+              args += ["--kv-cache-dtype", "fp8_e4m3"]
           sys.argv = [
-              "sglang", *args, "--tp-size", str(len(devices.split(","))),
+              "sglang", *args, *parallel,
               "--api-key", os.environ["STUDIO_SGLANG_KEY"],
           ]
           runpy.run_module("sglang.launch_server", run_name="__main__")
         - "${gpu_ids}"
+        - "${run_options}"
         - --model-path
         - "${model_path}"
         - --served-model-name
@@ -220,10 +378,24 @@ engines:
     badge: ALPHA
     version: "0.2.35"
     formats: [gguf]
-    capabilities:
-      mtp: true
-      parallel_requests: true
     gpu_selection: physical
+    run_options:
+      - id: mtp
+        label: "Draft layers (MTP)"
+        kind: "choice"
+        description: "Use the model's multi-token prediction draft when available."
+        choices: [{"value":"on","label":"On"},{"value":"off","label":"Off"}]
+      - id: parallel_requests
+        label: "Concurrent requests"
+        kind: "integer"
+        description: "Number of requests to serve together. Leave blank for Strata to fit it."
+        minimum: 1
+        maximum: 64
+      - id: vision_mode
+        label: "Vision device"
+        kind: "choice"
+        description: "Choose how a compatible model processes image inputs."
+        choices: [{"value":"on","label":"On"},{"value":"off","label":"Off"},{"value":"gpu","label":"GPU"},{"value":"cpu","label":"CPU"}]
     readiness:
       path: /health
       ready_field: [loaded]
@@ -240,7 +412,7 @@ engines:
           import subprocess
           import sys
 
-          bundle, run_dir, model, host, port, context, devices, version, repo, gguf_file, mtp, parallel = sys.argv[1:]
+          bundle, run_dir, model, host, port, context, devices, version, repo, gguf_file, settings = sys.argv[1:]
           bundle, run_dir = Path(bundle), Path(run_dir)
           data = bundle.parent / "strata-data"
           feed = f"https://github.com/Niko1221/Strata/releases/download/v{version}/strata-feed.json"
@@ -258,9 +430,11 @@ engines:
           interpreter = bundle / ("python/python.exe" if os.name == "nt" else "python/bin/python3")
           # Prepare via the pinned terminal's runner, then serve in the same child process.
           prepare_and_serve = """
+          import json
           import sys
 
-          bundle, model, host, port, context, devices, feed, data, repo, gguf_file, mtp, parallel = sys.argv[1:]
+          bundle, model, host, port, context, devices, feed, data, repo, gguf_file, settings = sys.argv[1:]
+          settings = json.loads(settings)
           sys.path.insert(0, bundle)
           if sys.platform == "win32":
               sys.modules["_wmi"] = None
@@ -279,8 +453,9 @@ engines:
               "launch", "--model-path", model, "--data-dir", data, "--gpu", devices,
               "--access", "local", "--port", port, "--tune", "skip",
               "--api-key-env", "STRATA_API_KEY", "--yes", "--no-tui",
-              *catalog_args, "--mtp", mtp,
-              *(["--parallel", parallel] if parallel else []),
+              *catalog_args, "--mtp", settings.get("mtp", "auto"),
+              *(["--parallel", str(settings["parallel_requests"])] if "parallel_requests" in settings else []),
+              *(["--vision", settings["vision_mode"]] if "vision_mode" in settings else []),
               *(["--context", context] if int(context) else []),
           ])
           catalog = Catalog()
@@ -299,7 +474,7 @@ engines:
           """
           raise SystemExit(subprocess.call(
               [str(interpreter), "-I", "-c", prepare_and_serve, str(bundle), model,
-               host, port, context, devices, feed, str(data), repo, gguf_file, mtp, parallel],
+               host, port, context, devices, feed, str(data), repo, gguf_file, settings],
               env={**os.environ, **homes},
           ))
         - "${install_dir}"
@@ -312,8 +487,7 @@ engines:
         - "${version}"
         - "${model_id}"
         - "${gguf_file}"
-        - "${mtp}"
-        - "${parallel_requests}"
+        - "${run_options}"
       auth_env: STRATA_API_KEY
     variants:
       - id: linux-x86-64
@@ -344,6 +518,32 @@ engines:
     version: "5c1dcef"
     formats: [safetensors, exl3]
     reject_quantizations: [bitsandbytes]
+    run_options:
+      - id: cache_mode
+        label: "KV cache type"
+        kind: "choice"
+        description: "Choose the precision of the ExLlamaV3 cache."
+        choices: [{"value":"FP16","label":"FP16"},{"value":"Q8","label":"Q8"},{"value":"Q6","label":"Q6"},{"value":"Q4","label":"Q4"}]
+        args: ["--cache-mode","${value}"]
+      - id: cache_size
+        label: "KV cache tokens"
+        kind: "integer"
+        description: "Total cache capacity. Studio rounds up to a multiple of 256 and keeps at least one full context."
+        minimum: 256
+        maximum: 1048576
+      - id: chunk_size
+        label: "Prefill chunk tokens"
+        kind: "integer"
+        description: "Tokens processed in each prompt chunk, capped to the cache size."
+        minimum: 1
+        maximum: 65536
+      - id: max_batch_size
+        label: "Concurrent requests"
+        kind: "integer"
+        description: "Maximum jobs served together."
+        minimum: 1
+        maximum: 64
+        args: ["--max-batch-size","${value}"]
     readiness:
       path: /v1/model
       ready_field: [id]
@@ -353,13 +553,15 @@ engines:
         - -I
         - -c
         - |
+          import json
           import os
           from pathlib import Path
           import shutil
           import subprocess
           import sys
 
-          root, model_path, host, port, context = sys.argv[1:]
+          root, model_path, host, port, context, settings, *additional = sys.argv[1:]
+          settings = json.loads(settings)
           root, model = Path(root), Path(model_path)
           source = root / "tabbyAPI-5c1dcef04a1049481a7f1aad4b27a51f396f51f1"
           interpreter = root / ("venv/Scripts/python.exe" if os.name == "nt" else "venv/bin/python")
@@ -370,18 +572,20 @@ engines:
           fd = os.open("api_tokens.yml", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
           with os.fdopen(fd, "w", encoding="utf-8") as tokens:
               tokens.write(f"api_key: {key}\nadmin_key: {key}\n")
-          cache = max(256, (int(context) + 255) // 256 * 256)
+          cache = max(256, (max(int(context), settings.get("cache_size", 0)) + 255) // 256 * 256)
+          chunk = min(settings.get("chunk_size", 2048), cache)
           raise SystemExit(subprocess.call([
               str(interpreter), str(source / "main.py"), "--host", host, "--port", port,
               "--model-dir", str(model.parent), "--model-name", model.name, "--max-seq-len", context,
-              "--cache-size", str(cache), "--chunk-size", str(min(2048, cache)),
-              "--api-servers", "OAI", "--log-auth-keys", "false",
+              "--cache-size", str(cache), "--chunk-size", str(chunk),
+              "--api-servers", "OAI", "--log-auth-keys", "false", *additional,
           ]))
         - "${install_dir}"
         - "${model_path}"
         - "${host}"
         - "${port}"
         - "${context}"
+        - "${run_options}"
       auth_env: STUDIO_TABBY_KEY
     variants:
       - id: linux-nvidia

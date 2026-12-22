@@ -20,6 +20,7 @@ WINDOWS_DEVICE = re.compile(r"(?:con|prn|aux|nul|com[0-9]|lpt[0-9])\Z")
 COMMON_VARS = {"install_dir", "python", "version", "exe_suffix"}
 INSTALL_VARS = COMMON_VARS | {"uv", "link_mode"}
 LAUNCH_VARS = COMMON_VARS | {
+    "run_options",
     "work_dir",
     "host",
     "port",
@@ -95,7 +96,49 @@ def _launch_variables(launch, location):
     return used
 
 
+def _validate_run_options(options, location):
+    seen = set()
+    for index, option in enumerate(options):
+        at = f"{location}.run_options[{index}]"
+        key, kind = option["id"], option["kind"]
+        if key in seen:
+            raise ValueError(f"{at}.id: duplicate run option ID {key!r}.")
+        seen.add(key)
+        choices = [item["value"] for item in option.get("choices", [])]
+        if kind == "choice":
+            if not choices or len(set(choices)) != len(choices):
+                raise ValueError(f"{at}.choices: expected distinct choices.")
+        elif choices:
+            raise ValueError(f"{at}.choices: only choice options accept choices.")
+        low, high = option.get("minimum"), option.get("maximum")
+        if (low is not None or high is not None) and (
+            kind not in ("integer", "number")
+            or any(not abs(limit) <= 2**53 - 1 for limit in (low, high) if limit is not None)
+            or (low is not None and high is not None and low > high)
+        ):
+            raise ValueError(f"{at}: invalid numeric range.")
+        default = option.get("default")
+        if default is not None:
+            if kind == "choice":
+                valid = default in choices
+            elif kind == "boolean":
+                valid = type(default) is bool
+            else:
+                valid = (
+                    (type(default) is int or (kind == "number" and type(default) is float))
+                    and abs(default) <= 2**53 - 1
+                    and (low is None or default >= low)
+                    and (high is None or default <= high)
+                )
+            if not valid:
+                raise ValueError(f"{at}.default: invalid run option value.")
+        if option.get("args"):
+            _command_variables({"argv": option["args"]}, {"value"}, f"{at}.args")
+
+
 def _validate_engine(engine, location):
+    options = engine.get("run_options", [])
+    _validate_run_options(options, location)
     readiness = engine.get("readiness", {})
     if readiness.get("equals") is not None and readiness.get("ready_field") == []:
         raise ValueError(f"{location}.readiness: a comparison needs a ready_field.")
@@ -136,6 +179,8 @@ def _validate_engine(engine, location):
             raise ValueError(
                 f"{at}: expected a launch command on the variant or engine."
             )
+        if any(not option.get("args") for option in options) and "run_options" not in used:
+            raise ValueError(f"{at}: launch command must accept run options.")
         if automatic and used & {"gpu_id", "gpu_ids"}:
             raise ValueError(
                 f"{at}: automatic device selection does not provide GPU IDs."

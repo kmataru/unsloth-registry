@@ -62,7 +62,15 @@ Use `${variable}` placeholders in arguments and environment values. Studio runs 
 | --- | --- |
 | Install and launch | `install_dir`, `python`, `version`, `exe_suffix` |
 | Install only | `uv`, `link_mode` |
-| Launch only | `work_dir`, `host`, `port`, `model_path`, `model_id`, `context`, `gpu_id`, `gpu_ids`, `gguf_file`, `mtp`, `parallel_requests` |
+| Launch only | `work_dir`, `host`, `port`, `model_path`, `model_id`, `context`, `gpu_id`, `gpu_ids`, `gguf_file`, `mtp`, `parallel_requests`, `run_options` |
+
+## 🎛️ Run settings
+
+Declare `run_options` on an engine to show its settings in the model picker. Each option has an `id`, `label`, and `kind` of `choice`, `integer`, `number`, or `boolean`. Add a `description` when the setting needs context. Choices list `value` and `label` pairs. Numeric options can declare `minimum` and `maximum`. An optional `default` supplies the value when the user leaves the setting unset.
+
+Use `args` to append CLI arguments to the launch command. Each argument can use `${value}`. Boolean arguments are appended when the setting is true. For options that need custom handling, receive `${run_options}` as one argument and parse it as a JSON object in the launcher. Keep option IDs stable so saved model settings continue to load.
+
+Studio uses the installed recipe's run settings. If a registry update adds or changes options, use the engine's update action in System to install the new recipe.
 
 Only configure registry files you trust. Recipe commands run with Studio’s local permissions when an engine is installed or loaded.
 
